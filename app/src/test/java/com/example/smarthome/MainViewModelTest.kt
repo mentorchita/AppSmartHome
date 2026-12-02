@@ -19,6 +19,9 @@ import com.example.smarthome.util.AlertHandler
 import com.example.smarthome.util.AlertKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,8 +113,15 @@ class MainViewModelTest {
         val vm = MainViewModel(repo, FakeSettings(), FakeScanner(), FakeDiscovery(), alerts) { now }
     }
 
-    private suspend fun kotlinx.coroutines.test.TestScope.connectedWifi(): Harness {
-        val h = Harness(backgroundScope)
+    /**
+     * Скоуп репозиторію — звичайний (не backgroundScope): advanceUntilIdle() не виконує
+     * завдання фонових скоупів, тож корутини репозиторію в тестах не рухалися б.
+     */
+    private fun TestScope.repoScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+
+    private suspend fun TestScope.connectedWifi(): Harness {
+        val h = Harness(repoScope())
         advanceUntilIdle()
         h.vm.selectTransport(TransportType.WIFI)
         h.vm.onWifiAddressChange("192.168.4.1:8080")
@@ -122,7 +132,7 @@ class MainViewModelTest {
     }
 
     @Test fun connectSendsSnapshotThenSensorQueries() = runTest {
-        val h = Harness(backgroundScope)
+        val h = Harness(repoScope())
         advanceUntilIdle()
         h.vm.selectTransport(TransportType.WIFI)
         h.vm.onWifiAddressChange("192.168.4.1:8080")
@@ -136,7 +146,7 @@ class MainViewModelTest {
     }
 
     @Test fun invalidWifiAddressShowsMessageAndDoesNotConnect() = runTest {
-        val h = Harness(backgroundScope)
+        val h = Harness(repoScope())
         advanceUntilIdle()
         h.vm.selectTransport(TransportType.WIFI)
         h.vm.onWifiAddressChange("a b")
@@ -243,7 +253,7 @@ class MainViewModelTest {
     }
 
     @Test fun controlsAreIgnoredWhenNotConnected() = runTest {
-        val h = Harness(backgroundScope)
+        val h = Harness(repoScope())
         advanceUntilIdle()
         h.vm.setLedOn(true)
         advanceUntilIdle()
